@@ -5,19 +5,11 @@ abstract final class AppTheme {
     const Color seedColor = Colors.indigo;
 
     return ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: seedColor,
-      ),
+      colorScheme: ColorScheme.fromSeed(seedColor: seedColor),
       useMaterial3: true,
       scaffoldBackgroundColor: const Color(0xFFF7F7FA),
-      appBarTheme: const AppBarTheme(
-        centerTitle: false,
-        elevation: 0,
-      ),
-      cardTheme: const CardThemeData(
-        elevation: 1,
-        margin: EdgeInsets.zero,
-      ),
+      appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
+      cardTheme: const CardThemeData(elevation: 1, margin: EdgeInsets.zero),
     );
   }
 }
