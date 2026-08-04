@@ -1,12 +1,21 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../models/simulation_item.dart';
 
 class SimulationWebViewScreen extends StatefulWidget {
-  const SimulationWebViewScreen({required this.simulation, super.key});
+  const SimulationWebViewScreen({
+    required this.simulation,
+    required this.uri,
+    super.key,
+  });
 
   final SimulationItem simulation;
+  final Uri uri;
 
   @override
   State<SimulationWebViewScreen> createState() =>
@@ -17,6 +26,7 @@ class _SimulationWebViewScreenState extends State<SimulationWebViewScreen> {
   late final WebViewController _controller;
 
   int _loadingProgress = 0;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -24,81 +34,126 @@ class _SimulationWebViewScreenState extends State<SimulationWebViewScreen> {
 
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.white)
+      ..setBackgroundColor(Colors.black)
       ..setNavigationDelegate(
         NavigationDelegate(
-          onProgress: (int progress) {
-            if (!mounted) {
-              return;
-            }
-
-            setState(() {
-              _loadingProgress = progress;
-            });
-          },
+          onProgress: _handleProgress,
+          onPageStarted: _handlePageStarted,
+          onWebResourceError: _handleWebResourceError,
+          onNavigationRequest: _handleNavigationRequest,
         ),
-      )
-      ..loadHtmlString(_buildPlaceholderHtml(widget.simulation));
+      );
+
+    _configureAndroidWebView();
+
+    unawaited(_controller.loadRequest(widget.uri));
   }
 
-  String _buildPlaceholderHtml(SimulationItem simulation) {
-    return '''
-<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport"
-        content="width=device-width, initial-scale=1.0">
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      padding: 24px;
-      background-color: #f7f7fa;
-      color: #202124;
+  void _configureAndroidWebView() {
+    if (_controller.platform is! AndroidWebViewController) {
+      return;
     }
 
-    .container {
-      max-width: 600px;
-      margin: 80px auto;
-      padding: 24px;
-      background-color: white;
-      border-radius: 16px;
-      text-align: center;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+    final AndroidWebViewController androidController =
+        _controller.platform as AndroidWebViewController;
+
+    unawaited(androidController.setMediaPlaybackRequiresUserGesture(false));
+  }
+
+  void _handleProgress(int progress) {
+    if (!mounted) {
+      return;
     }
 
-    h1 {
-      margin-bottom: 12px;
+    setState(() {
+      _loadingProgress = progress;
+    });
+  }
+
+  void _handlePageStarted(String url) {
+    if (!mounted) {
+      return;
     }
 
-    p {
-      color: #5f6368;
-      line-height: 1.5;
+    setState(() {
+      _errorMessage = null;
+    });
+  }
+
+  void _handleWebResourceError(WebResourceError error) {
+    if (error.isForMainFrame != true || !mounted) {
+      return;
     }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <h1>${simulation.title}</h1>
-    <p>${simulation.description}</p>
-    <p>Local simulation integration will be added next.</p>
-  </div>
-</body>
-</html>
-''';
+
+    setState(() {
+      _errorMessage = error.description;
+    });
+  }
+
+  NavigationDecision _handleNavigationRequest(NavigationRequest request) {
+    final Uri? requestedUri = Uri.tryParse(request.url);
+
+    final bool isLocalRequest =
+        requestedUri != null &&
+        requestedUri.host == InternetAddress.loopbackIPv4.address;
+
+    return isLocalRequest
+        ? NavigationDecision.navigate
+        : NavigationDecision.prevent;
+  }
+
+  Future<void> _reload() async {
+    setState(() {
+      _errorMessage = null;
+    });
+
+    await _controller.loadRequest(widget.uri);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.simulation.title)),
-      body: Column(
-        children: <Widget>[
-          if (_loadingProgress < 100)
-            LinearProgressIndicator(value: _loadingProgress / 100),
-          Expanded(child: WebViewWidget(controller: _controller)),
+      appBar: AppBar(
+        title: Text(widget.simulation.title),
+        actions: <Widget>[
+          IconButton(
+            onPressed: _reload,
+            tooltip: 'Reload',
+            icon: const Icon(Icons.refresh),
+          ),
         ],
+        bottom: _loadingProgress < 100
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(3),
+                child: LinearProgressIndicator(value: _loadingProgress / 100),
+              )
+            : null,
       ),
+      body: _errorMessage == null
+          ? WebViewWidget(controller: _controller)
+          : Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Icon(Icons.error_outline, size: 48),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Simulation failed to load.'
+                      '\n\n$_errorMessage',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _reload,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

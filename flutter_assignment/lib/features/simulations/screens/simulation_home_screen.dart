@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../data/simulation_catalog.dart';
 import '../models/simulation_item.dart';
+import '../services/local_simulation_server.dart';
 import '../services/simulation_asset_service.dart';
 import '../widgets/simulation_card.dart';
 import 'simulation_webview_screen.dart';
@@ -18,27 +20,41 @@ class SimulationHomeScreen extends StatefulWidget {
 class _SimulationHomeScreenState extends State<SimulationHomeScreen> {
   final SimulationAssetService _assetService = SimulationAssetService();
 
-  late final Future<Directory> _assetPreparation;
+  final LocalSimulationServer _server = LocalSimulationServer();
+
+  late final Future<Uri> _initialization;
 
   @override
   void initState() {
     super.initState();
 
-    _assetPreparation = _assetService.prepareSimulationFiles();
+    _initialization = _initializeSimulations();
+  }
+
+  Future<Uri> _initializeSimulations() async {
+    final Directory simulationDirectory = await _assetService
+        .prepareSimulationFiles();
+
+    return _server.start(rootDirectory: simulationDirectory);
   }
 
   Future<void> _openSimulation(SimulationItem simulation) async {
     try {
-      await _assetPreparation;
+      final Uri baseUri = await _initialization;
 
       if (!mounted) {
         return;
       }
 
+      final Uri simulationUri = baseUri.resolve(simulation.entryPoint);
+
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (BuildContext context) {
-            return SimulationWebViewScreen(simulation: simulation);
+            return SimulationWebViewScreen(
+              simulation: simulation,
+              uri: simulationUri,
+            );
           },
         ),
       );
@@ -48,18 +64,24 @@ class _SimulationHomeScreenState extends State<SimulationHomeScreen> {
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to prepare simulation files: $error')),
+        SnackBar(content: Text('Unable to open simulation: $error')),
       );
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_server.stop());
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Offline Simulations')),
-      body: FutureBuilder<Directory>(
-        future: _assetPreparation,
-        builder: (BuildContext context, AsyncSnapshot<Directory> snapshot) {
+      body: FutureBuilder<Uri>(
+        future: _initialization,
+        builder: (BuildContext context, AsyncSnapshot<Uri> snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(
               child: Column(
@@ -78,8 +100,8 @@ class _SimulationHomeScreenState extends State<SimulationHomeScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Simulation files could not be prepared.\n\n'
-                  '${snapshot.error}',
+                  'Simulation files could not be prepared.'
+                  '\n\n${snapshot.error}',
                   textAlign: TextAlign.center,
                 ),
               ),
