@@ -106,7 +106,7 @@ class _SimulationHomeScreenState extends State<SimulationHomeScreen> {
             child: ListView.separated(
               padding: const EdgeInsets.all(20),
               itemCount: SimulationCatalog.simulations.length,
-              separatorBuilder: (_, __) {
+              separatorBuilder: (BuildContext context, int index) {
                 return const SizedBox(height: 16);
               },
               itemBuilder: (BuildContext context, int index) {

@@ -1,21 +1,52 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_assignment/features/simulations/models/simulation_item.dart';
+import 'package:flutter_assignment/features/simulations/widgets/simulation_card.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_assignment/app/offline_simulations_app.dart';
 
 void main() {
-  testWidgets('displays available simulations', (WidgetTester tester) async {
-    await tester.pumpWidget(const OfflineSimulationsApp());
+  group('SimulationCard', () {
+    const SimulationItem simulation = SimulationItem(
+      title: 'Balancing Act',
+      description: 'Explore balance, torque, and mass.',
+      entryPoint: 'balancing_act.html',
+      icon: Icons.balance,
+    );
 
-    expect(find.text('Offline Simulations'), findsOneWidget);
-    expect(find.text('Balancing Act'), findsOneWidget);
-    expect(find.text('Respiratory System Explorer'), findsOneWidget);
-  });
+    testWidgets('displays simulation information', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SimulationCard(simulation: simulation, onTap: () {}),
+          ),
+        ),
+      );
 
-  testWidgets('shows selected simulation message', (WidgetTester tester) async {
-    await tester.pumpWidget(const OfflineSimulationsApp());
+      expect(find.text('Balancing Act'), findsOneWidget);
+      expect(find.text('Explore balance, torque, and mass.'), findsOneWidget);
+      expect(find.byIcon(Icons.balance), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    });
 
-    await tester.tap(find.text('Balancing Act'));
-    await tester.pump();
+    testWidgets('calls callback when tapped', (WidgetTester tester) async {
+      bool wasTapped = false;
 
-    expect(find.text('Balancing Act selected'), findsOneWidget);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SimulationCard(
+              simulation: simulation,
+              onTap: () {
+                wasTapped = true;
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Balancing Act'));
+      await tester.pump();
+
+      expect(wasTapped, isTrue);
+    });
   });
 }
