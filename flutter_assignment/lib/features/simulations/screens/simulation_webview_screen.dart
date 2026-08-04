@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../models/simulation_item.dart';
+import '../widgets/simulation_error_view.dart';
 
 class SimulationWebViewScreen extends StatefulWidget {
   const SimulationWebViewScreen({
@@ -102,58 +103,71 @@ class _SimulationWebViewScreenState extends State<SimulationWebViewScreen> {
         : NavigationDecision.prevent;
   }
 
-  Future<void> _reload() async {
-    setState(() {
-      _errorMessage = null;
-    });
+  Future<void> _reloadSimulation() async {
+    if (mounted) {
+      setState(() {
+        _errorMessage = null;
+        _loadingProgress = 0;
+      });
+    }
 
     await _controller.loadRequest(widget.uri);
   }
 
+  Future<bool> _handleBackNavigation() async {
+    if (await _controller.canGoBack()) {
+      await _controller.goBack();
+      return false;
+    }
+
+    return true;
+  }
+
+  Future<void> _handleSystemBack() async {
+    final bool shouldClose = await _handleBackNavigation();
+
+    if (shouldClose && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.simulation.title),
-        actions: <Widget>[
-          IconButton(
-            onPressed: _reload,
-            tooltip: 'Reload',
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-        bottom: _loadingProgress < 100
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(3),
-                child: LinearProgressIndicator(value: _loadingProgress / 100),
-              )
-            : null,
-      ),
-      body: _errorMessage == null
-          ? WebViewWidget(controller: _controller)
-          : Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const Icon(Icons.error_outline, size: 48),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Simulation failed to load.'
-                      '\n\n$_errorMessage',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _reload,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Try again'),
-                    ),
-                  ],
-                ),
-              ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
+        if (didPop) {
+          return;
+        }
+
+        await _handleSystemBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.simulation.title),
+          actions: <Widget>[
+            IconButton(
+              onPressed: _reloadSimulation,
+              tooltip: 'Reload',
+              icon: const Icon(Icons.refresh),
             ),
+          ],
+          bottom: _loadingProgress < 100 && _errorMessage == null
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(3),
+                  child: LinearProgressIndicator(value: _loadingProgress / 100),
+                )
+              : null,
+        ),
+        body: _errorMessage == null
+            ? WebViewWidget(controller: _controller)
+            : SimulationErrorView(
+                message:
+                    'Simulation failed to load.\n\n'
+                    '$_errorMessage',
+                onRetry: _reloadSimulation,
+              ),
+      ),
     );
   }
 }

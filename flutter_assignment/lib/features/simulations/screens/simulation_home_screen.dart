@@ -8,6 +8,8 @@ import '../models/simulation_item.dart';
 import '../services/local_simulation_server.dart';
 import '../services/simulation_asset_service.dart';
 import '../widgets/simulation_card.dart';
+import '../widgets/simulation_error_view.dart';
+import '../widgets/simulation_loading_view.dart';
 import 'simulation_webview_screen.dart';
 
 class SimulationHomeScreen extends StatefulWidget {
@@ -22,12 +24,11 @@ class _SimulationHomeScreenState extends State<SimulationHomeScreen> {
 
   final LocalSimulationServer _server = LocalSimulationServer();
 
-  late final Future<Uri> _initialization;
+  late Future<Uri> _initialization;
 
   @override
   void initState() {
     super.initState();
-
     _initialization = _initializeSimulations();
   }
 
@@ -36,6 +37,12 @@ class _SimulationHomeScreenState extends State<SimulationHomeScreen> {
         .prepareSimulationFiles();
 
     return _server.start(rootDirectory: simulationDirectory);
+  }
+
+  void _retryInitialization() {
+    setState(() {
+      _initialization = _initializeSimulations();
+    });
   }
 
   Future<void> _openSimulation(SimulationItem simulation) async {
@@ -83,28 +90,15 @@ class _SimulationHomeScreenState extends State<SimulationHomeScreen> {
         future: _initialization,
         builder: (BuildContext context, AsyncSnapshot<Uri> snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  CircularProgressIndicator(),
-                  SizedBox(height: 16),
-                  Text('Preparing simulation files...'),
-                ],
-              ),
-            );
+            return const SimulationLoadingView();
           }
 
           if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Simulation files could not be prepared.'
-                  '\n\n${snapshot.error}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
+            return SimulationErrorView(
+              message:
+                  'Simulation files could not be prepared.\n\n'
+                  '${snapshot.error}',
+              onRetry: _retryInitialization,
             );
           }
 
